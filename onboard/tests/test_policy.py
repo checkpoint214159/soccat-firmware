@@ -3,15 +3,12 @@
 By default the C++ is tested on made-up networks of the right shape, since the trained ones are not in this
 repository. MICROSOCCAT=/path/to/MicroSocCat also compares it with the trained v1.5 models and that repository's
 own Python runtime; run that from soccat_rl's environment, which building a model pack needs, and set SOCCAT_RL
-if the soccat_rl submodule is not checked out. SOCCAT_POLICY=/path/to/soccat-policy tests that program instead of
-building one, and SOCCAT_POLICY_RUNNER=qemu-aarch64-static runs it through an emulator.
+if the soccat_rl submodule is not checked out. conftest.py has two more settings, for testing a cross-compiled build.
 """
 import hashlib
 import json
 import math
 import os
-import shlex
-import shutil
 import struct
 import subprocess
 import sys
@@ -33,19 +30,6 @@ TOL = 1e-4  # rad
 STEPS = 500
 MODELS = ("main", "stairs", "kick", "copy", "walk-quiet", "sit-crouch", "get-up")
 MICROSOCCAT = os.environ.get("MICROSOCCAT")
-
-
-@pytest.fixture(scope="session")
-def program(tmp_path_factory):
-    path = os.environ.get("SOCCAT_POLICY")
-    if not path:
-        if not shutil.which("cmake"):
-            pytest.skip("cmake is not installed")
-        build = tmp_path_factory.mktemp("build")
-        subprocess.run(["cmake", "-S", HERE.parent, "-B", build], check=True, capture_output=True)
-        subprocess.run(["cmake", "--build", build, "-j"], check=True, capture_output=True)
-        path = build / "soccat-policy"
-    return [*shlex.split(os.environ.get("SOCCAT_POLICY_RUNNER", "")), str(path)]
 
 
 def fake_onnx(path: Path, seed: int, inputs=ex.LAYERS[0]):
@@ -117,7 +101,7 @@ def steps(seed=0, n=STEPS) -> np.ndarray:
 
 
 def replay(program, file, records) -> np.ndarray:
-    out = subprocess.run([*program, "replay", str(file)], input=records.tobytes(), capture_output=True, check=True).stdout
+    out = subprocess.run([*program("soccat-policy"), "replay", str(file)], input=records.tobytes(), capture_output=True, check=True).stdout
     return np.frombuffer(out, np.float32).reshape(-1, ex.JOINTS)
 
 
@@ -177,7 +161,7 @@ def test_a_bad_number_is_reported_and_leaves_no_trace(program, exported, bad):
 
 # -- files ---------------------------------------------------------------------------------------------------
 def check(program, file):
-    p = subprocess.run([*program, "check", str(file)], capture_output=True, text=True)
+    p = subprocess.run([*program("soccat-policy"), "check", str(file)], capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
 

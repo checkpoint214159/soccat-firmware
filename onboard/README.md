@@ -1,8 +1,13 @@
-# Walking policy in C++
+# Control loop in C++
 
-`soccat-policy` runs SoCCat's trained policies without Python or ONNX Runtime. This is phase 1 of
-the C++ control loop: the network, its 68 inputs, the gait clock and the left-right mirror. It
-**does not talk to the servos or the IMU yet**, so nothing here can move the robot.
+The parts of the program that will walk SoCCat, without Python or ONNX Runtime:
+
+- **Policy** (phase 1): the network, its 68 inputs, the gait clock and the left-right mirror.
+- **Drivers** (phase 2): the 16 XL330 servos and the IMU board on the servo bus.
+
+The loop that joins them, with its safety stops, is phase 3 and not here yet. The two commands,
+`soccat-policy` and `soccat-bus`, **cannot move the robot**: the first never opens the bus and the
+second only sends read requests.
 
 | Path | What it is |
 |---|---|
@@ -10,7 +15,10 @@ the C++ control loop: the network, its 68 inputs, the gait clock and the left-ri
 | `src/model.*` | Reads a `.scpol` policy file and refuses a damaged one |
 | `src/network.*` | The network itself |
 | `src/policy.*` | One control step: sensors and command in, 16 joint offsets out |
-| `src/main.cpp` | The `soccat-policy` command |
+| `src/serial_port.*`, `src/dynamixel.*` | The serial line and Dynamixel protocol 2.0 |
+| `src/imu.*` | Turns the IMU board's sample into turn rate, gravity and heading |
+| `src/body.*` | The robot as 16 joint angles and an IMU: setup, torque, read, write, 6 V cap |
+| `src/policy_main.cpp`, `src/bus_main.cpp` | The `soccat-policy` and `soccat-bus` commands |
 | `tools/export_policy.py` | Turns a MicroSocCat model pack into `.scpol` files |
 
 ## Convert a model
@@ -47,3 +55,24 @@ To build one file on another Linux computer and copy it over instead, install
 cmake -S onboard -B onboard/build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64.cmake -DSOCCAT_STATIC=ON
 cmake --build onboard/build-arm
 ```
+
+## Look at the bus
+
+[Robot – SSH], with the servos powered and no other program using the bus:
+
+```bash
+onboard/build/soccat-bus scan /dev/ttyS2
+onboard/build/soccat-bus watch /dev/ttyS2 600
+```
+
+- `scan` lists which of the 16 servos and the IMU answer.
+- `watch` reads all of them 50 times a second, here for 10 minutes, and reports failed reads and late
+  steps. It passes if no step starts over 2 ms late and no two reads in a row fail. Add IDs at the end to
+  watch only those, such as `3` for one servo on a bench.
+
+## What the driver does to the servos
+
+`Body::setup()` runs with torque off. It sets Return Delay 0, position mode and Shutdown 52 where they differ,
+then the P, I and D gains, then Goal PWM. Goal PWM follows the same 6 V rule as `soccat-servo pwm-cap`. If the
+supply voltage cannot be read, setup fails rather than leave the motors uncapped. Torque is switched off when
+the program ends normally.

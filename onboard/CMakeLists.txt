@@ -10,13 +10,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 option(SOCCAT_STATIC "Link statically: one file to copy to the board" OFF)
 
-add_library(soccat_policy STATIC src/model.cpp src/network.cpp src/policy.cpp)
-target_include_directories(soccat_policy PUBLIC src)
-target_compile_options(soccat_policy PRIVATE -Wall -Wextra -Wconversion -Wshadow)
+add_library(soccat STATIC
+  src/model.cpp src/network.cpp src/policy.cpp
+  src/serial_port.cpp src/dynamixel.cpp src/imu.cpp src/body.cpp)
+target_include_directories(soccat PUBLIC src)
+target_compile_options(soccat PRIVATE -Wall -Wextra -Wconversion -Wshadow)
 
-add_executable(soccat-policy src/main.cpp)
-target_link_libraries(soccat-policy PRIVATE soccat_policy)
-target_compile_options(soccat-policy PRIVATE -Wall -Wextra -Wshadow)
-if(SOCCAT_STATIC)
-  target_link_options(soccat-policy PRIVATE -static)
-endif()
+function(soccat_program name source)
+  add_executable(${name} ${source})
+  target_link_libraries(${name} PRIVATE soccat)
+  target_compile_options(${name} PRIVATE -Wall -Wextra -Wshadow)
+  if(SOCCAT_STATIC)
+    target_link_options(${name} PRIVATE -static)
+  endif()
+endfunction()
+
+soccat_program(soccat-policy src/policy_main.cpp)
+soccat_program(soccat-bus src/bus_main.cpp)
+soccat_program(body-tool tests/body_tool.cpp)  # drives the servo driver for tests/test_body.py
