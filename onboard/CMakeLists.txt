@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.22)
+project(soccat_onboard LANGUAGES CXX)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_FLAGS_RELEASE "-O3")
+option(SOCCAT_STATIC "Link statically: one file to copy to the board" OFF)
+
+add_library(soccat_policy STATIC src/model.cpp src/network.cpp src/policy.cpp)
+target_include_directories(soccat_policy PUBLIC src)
+target_compile_options(soccat_policy PRIVATE -Wall -Wextra -Wconversion -Wshadow)
+
+add_executable(soccat-policy src/main.cpp)
+target_link_libraries(soccat-policy PRIVATE soccat_policy)
+target_compile_options(soccat-policy PRIVATE -Wall -Wextra -Wshadow)
+if(SOCCAT_STATIC)
+  target_link_options(soccat-policy PRIVATE -static)
+endif()
