@@ -27,6 +27,9 @@ RobotConfig load_robot_config(const std::string& path) {
       if (in >> gain) c.p_gain = gain;
     } else if (name == "d_gain") {
       in >> c.d_gain;
+    } else if (name == "max_current_a") {
+      if (in >> c.max_amps && !(c.max_amps > 0 && c.max_amps <= 1.75))
+        throw ConfigError(path + ": max_current_a must be over 0 and at most 1.75; leave it out for no limit");
     } else if (name == "gyro_dps") {
       in >> c.gyro_degrees_per_count;
     } else if (name == "imu_mount") {

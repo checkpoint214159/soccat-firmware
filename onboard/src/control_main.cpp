@@ -123,8 +123,9 @@ void run(const char* config_file, const std::filesystem::path& policies, const c
   hello.policies = 1u | (stairs_model ? 2u : 0u) | (kick_model ? 4u : 0u);
   std::ranges::copy(main_model->source_sha256, hello.main_sha256);
 
-  const Gains gains{config.p_gain.value_or(static_cast<int>(main_model->p_gain + 0.5f)), config.d_gain};
-  Body body(config.port, main_model->servo_ids, config.calibration_for(*main_model), gains);
+  const ServoSettings settings{config.p_gain.value_or(static_cast<int>(main_model->p_gain + 0.5f)), config.d_gain,
+                               config.max_amps};
+  Body body(config.port, main_model->servo_ids, config.calibration_for(*main_model), settings);
   Link link(socket, hello);
   events.set_link(&link);
   BodyIo io(body);

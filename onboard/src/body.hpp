@@ -10,11 +10,16 @@
 namespace soccat {
 
 inline constexpr std::uint8_t kImuId = 200;
-inline constexpr double kMotorMaxVolts = 6.0;  // the XL330's rating
+inline constexpr double kMotorMaxVolts = 6.0;       // the XL330's rating
+inline constexpr double kMotorOhms = 5.0 / 1.47;    // from its stall current at 5 V, ROBOTIS e-Manual
 
 // Goal PWM that keeps the motor at about 6 V on a fuller battery. Same rule as goal_pwm_for in
 // soccat_firmware/xl330.py.
-int goal_pwm_for(double pack_volts) noexcept;
+//
+// `max_amps` also limits the supply current of a stalled motor; 0: no limit. In position mode the factory firmware
+// ignores Current Limit and Goal Current, so Goal PWM has to do it. At a duty d a stalled motor draws d * d * volts / R
+// from the supply. A motor that is being turned backwards by its load can draw more.
+int goal_pwm_for(double pack_volts, double max_amps = 0) noexcept;
 
 // What belongs to one physical robot.
 struct Calibration {
@@ -24,8 +29,9 @@ struct Calibration {
   double gyro_degrees_per_count = 0.0175;
 };
 
-struct Gains {
-  int p, d;
+struct ServoSettings {
+  int p_gain, d_gain;
+  double max_amps = 0;  // of each motor at stall; 0: no limit
 };
 
 enum class BusFault { none, line_gone, servo_silent, imu_silent, imu_no_orientation, imu_frozen, bad_target };
@@ -52,13 +58,13 @@ class Body {
  public:
   // Opens the line and moves nothing. Throws BusError.
   Body(const std::string& port, const std::array<std::uint32_t, kJoints>& servo_ids, const Calibration& calibration,
-       Gains gains);
+       const ServoSettings& settings);
   // Lets go of the motors if this object switched them on.
   ~Body();
   Body(const Body&) = delete;
   Body& operator=(const Body&) = delete;
 
-  // Settings the loop depends on, and the 6 V cap. Run it with torque off, before every torque(true): the servos
+  // Settings the loop depends on, and the Goal PWM cap. Run it with torque off, before every torque(true): the servos
   // refuse the permanent settings otherwise, and forget the others at power-off. Throws BusError.
   void setup();
 
@@ -82,7 +88,7 @@ class Body {
   Bus bus_;
   std::array<std::uint8_t, kDevices> ids_;
   Calibration calibration_;
-  Gains gains_;
+  ServoSettings settings_;
   ImuDecoder imu_;
   bool torque_on_ = false;
 

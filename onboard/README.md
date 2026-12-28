@@ -123,6 +123,15 @@ Set it to `5` for the regulated supply; without it, the robot refuses to start a
 limits show a converter that cannot keep up or has failed. They **do not show how full the battery is**: nothing
 here warns before it is empty.
 
+**Current limit.** `max_current_a` under `servo` in `robot.yaml` limits the supply current of each motor at stall; leave
+it out for no limit. The factory XL330 firmware applies its own Current Limit and Goal Current only in the
+current-based modes, not in position mode, which the policies use. So `soccat-control` turns the limit into Goal PWM:
+885 × √(amps × 3.4 Ω ÷ supply volts), refreshed every second, or the 6 V cap if that is lower. 3.4 Ω is 5 V ÷ 1.47 A,
+ROBOTIS' stall figure. It is not a strict limit: a motor turned backwards by its load, as in a fall, can draw more.
+
+No value is chosen yet. 0.6 A (Goal PWM 565 at 5 V) is proposed. **The policy must be trained with the same limit**, as a
+duty limit of √(amps × 3.4 ÷ volts), which is `max_pwm` in the BAM motor model.
+
 **Position P gain.** The robot uses the gain in the model pack unless `p_gain` under `servo` in `robot.yaml` sets
 another. The gain sets a share of the supply voltage, so the same number is softer at 5 V. The v1.5 policies were
 trained at 400 on 6.5–8.2 V. In simulation at 5 V, 400 makes them walk and turn about a quarter slower, and 590 brings

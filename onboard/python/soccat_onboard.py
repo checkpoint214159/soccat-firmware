@@ -248,10 +248,11 @@ def control_config(cfg: dict, pack: PackInfo) -> str:
     safety, supply = config.limits(cfg)[0], cfg["servo"]["bus_volts"]
     # Behind a converter, 10% over its voltage means it has failed or the servos are wired to the battery.
     safety["max_volts"] = 9.0 if supply is None else round(1.1 * float(supply), 2)
-    p_gain = cfg["servo"]["p_gain"]
+    p_gain, amps = cfg["servo"]["p_gain"], cfg["servo"].get("max_current_a")
     lines = ["# Written by soccat_onboard.py from robot.yaml; change that instead.",
              f"port {cfg['servo']['port']}", f"calibrated {int(cfg['calibrated'])}",
              *([f"p_gain {round(p_gain)}"] if p_gain else []), f"d_gain {int(cfg['servo']['d_gain'])}",
+             *([f"max_current_a {float(amps)}"] if amps is not None else []),
              f"gyro_dps {cfg['imu']['gyro_dps']}", "imu_mount " + " ".join(str(float(v)) for row in cfg["imu_mount"] for v in row),
              *(f"{k} {float(safety[k])}" for k in ("min_volts", "max_volts", "max_temp_c", "link_timeout_s")),
              *(f"servo {i} {cfg['directions'].get(i, 1)} {float(cfg['zero_offsets'].get(i, 0.0))}" for i in pack.servo_ids)]

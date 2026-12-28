@@ -18,6 +18,7 @@ struct RobotConfig {
   std::string port;
   std::optional<int> p_gain;  // empty: the gain the policy was trained with
   int d_gain = 0;
+  double max_amps = 0;  // of each motor at stall; 0: no limit
   double gyro_degrees_per_count = 0;
   Mat3 imu_mount{};
   Safety safety;

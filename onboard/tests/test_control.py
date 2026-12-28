@@ -1,6 +1,7 @@
 """soccat-control as a whole: the real program, on a fake servo bus, with a client on its socket."""
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -73,6 +74,8 @@ class Client:
         return s
 
     def on(self):
+        while not self.state().has_sensors:
+            pass
         s = self.order(cp.ARM)
         assert (s.mode, s.refusal) == ("arming", "")
         s = self.drive(2.2)
@@ -140,7 +143,7 @@ def test_cap_follows_the_battery_while_on(robot):
 
 def test_a_regulated_supply(program, policies, tmp_path):
     bus = FakeBus()
-    settings = CONFIG.replace("min_volts 6.4", "min_volts 4.5").replace("max_volts 9", "max_volts 5.5")
+    settings = CONFIG.replace("min_volts 6.4", "min_volts 4.5").replace("max_volts 9", "max_volts 5.5") + "max_current_a 0.6\n"
     (tmp_path / "c").write_text(settings.format(port=bus.port))
 
     def supply(tenths):
@@ -157,8 +160,11 @@ def test_a_regulated_supply(program, policies, tmp_path):
         assert torque(bus) == {0}
         supply(50)
         c.on()
+        assert {bus.register(i, 100, 2) for i in IDS} == {565}    # from the start,
+        for i in IDS:
+            bus.mem[i][100:102] = struct.pack("<H", 885)
         c.drive(1.3)
-        assert {bus.register(i, 100, 2) for i in IDS} == {885}    # no cap needed
+        assert {bus.register(i, 100, 2) for i in IDS} == {565}    # and refreshed every second
     finally:
         p.terminate()
         p.wait(5)
@@ -231,6 +237,7 @@ def test_a_second_program_does_not_start(robot, program, policies, tmp_path):
 @pytest.mark.parametrize("old, new, why", [
     ("port", "prot", "unknown setting prot"), ("max_temp_c 70\n", "", "max_temp_c is missing"), ("servo 7 1", "servo 7 2", "1 or -1"),
     ("servo 7 1 0.0\n", "", "no servo 7"), ("d_gain 0", "d_gain x", "line 4"), ("min_volts 6.4", "min_volts 6.4 7", "line 7"),
+    ("d_gain 0", "d_gain 0\nmax_current_a 0", "leave it out"), ("d_gain 0", "d_gain 0\nmax_current_a 6", "at most 1.75"),
     ("imu_mount 1", "imu_mount 2", "not a rotation"), ("imu_mount 1", "imu_mount -1", "mirror image")])
 def test_wrong_settings_are_refused(program, policies, tmp_path, old, new, why):
     (tmp_path / "c").write_text(CONFIG.format(port="/dev/none").replace(old, new, 1))

@@ -41,9 +41,9 @@ def bus():
 class Driver:
     """The C++ driver, one call at a time."""
 
-    def __init__(self, program, port):
+    def __init__(self, program, port, max_amps=0):
         self.p = subprocess.Popen([*program("body-tool"), port], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        self.p.stdin.write("400 0 " + " ".join(f"{i} {s} {z}" for i, s, z in zip(ORDER, SIGN, ZERO)) + " "
+        self.p.stdin.write(f"400 0 {max_amps} " + " ".join(f"{i} {s} {z}" for i, s, z in zip(ORDER, SIGN, ZERO)) + " "
                            + " ".join(str(v) for row in MOUNT for v in row) + "\n")
 
     def __call__(self, line: str) -> str:
@@ -136,6 +136,24 @@ def test_the_cap_follows_the_battery_like_soccat_servo(bus, driver):
         assert driver(f"cap {volts}") == "cap ok 0"
         driver.read()
         assert {bus.register(i, 100, 2) for i in IDS} == {xl330.goal_pwm_for(volts)}
+
+
+@pytest.mark.parametrize("tenths, amps, pwm", [
+    (50, 0.6, 565), (50, 1.47, 885), (50, 1.75, 885),       # 885 * sqrt(0.6 / 1.47); a stalled motor draws 1.47 A at 5 V
+    (45, 0.6, 596), (82, 0.6, 442), (82, 1.75, 648)])       # the lower of this and the 6 V cap
+def test_the_current_limit(program, bus, tenths, amps, pwm):
+    for i in IDS:
+        bus.mem[i][144:146] = struct.pack("<H", tenths)
+    d = Driver(program, bus.port, amps)
+    assert d("setup") == "setup ok"
+    assert {bus.register(i, 100, 2) for i in IDS} == {pwm}
+    for i in IDS:
+        bus.mem[i][100:102] = struct.pack("<H", 885)
+    assert d(f"cap {tenths / 10}") == "cap ok 0"
+    d.read()
+    d.close()
+    assert {bus.register(i, 100, 2) for i in IDS} == {pwm}
+    assert pwm <= 885 and (pwm / 885) ** 2 * tenths / 10 / (5 / 1.47) <= amps + 0.002
 
 
 def test_setup_stops_without_a_voltage_or_with_torque_on(bus, driver):

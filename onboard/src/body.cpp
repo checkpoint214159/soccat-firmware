@@ -35,9 +35,11 @@ std::int32_t i32_at(std::span<const std::uint8_t> b) noexcept {
 
 }  // namespace
 
-int goal_pwm_for(double pack_volts) noexcept {
-  if (!(pack_volts > kMotorMaxVolts)) return kPwmMax;
-  return static_cast<int>(std::nearbyint(kPwmMax * kMotorMaxVolts / pack_volts));
+int goal_pwm_for(double pack_volts, double max_amps) noexcept {
+  double pwm = kPwmMax;
+  if (pack_volts > kMotorMaxVolts) pwm = kPwmMax * kMotorMaxVolts / pack_volts;
+  if (max_amps > 0 && pack_volts > 0) pwm = std::min(pwm, kPwmMax * std::sqrt(max_amps * kMotorOhms / pack_volts));
+  return static_cast<int>(std::nearbyint(pwm));
 }
 
 const char* describe(BusFault fault) noexcept {
@@ -54,10 +56,10 @@ const char* describe(BusFault fault) noexcept {
 }
 
 Body::Body(const std::string& port, const std::array<std::uint32_t, kJoints>& servo_ids,
-           const Calibration& calibration, Gains gains)
+           const Calibration& calibration, const ServoSettings& settings)
     : bus_(port),
       calibration_(calibration),
-      gains_(gains),
+      settings_(settings),
       imu_(calibration.imu_mount, calibration.gyro_degrees_per_count) {
   ids_[0] = kImuId;
   for (std::size_t i = 0; i < kJoints; ++i) {
@@ -86,17 +88,17 @@ void Body::setup() {
       if (!now) throw BusError("servo " + std::to_string(id) + " does not answer");
       if (*now != want) put(id, r, static_cast<int>(want));
     }
-    put(id, kGainD, gains_.d);
+    put(id, kGainD, settings_.d_gain);
     put(id, kGainI, 0);
-    put(id, kGainP, gains_.p);
+    put(id, kGainP, settings_.p_gain);
   }
 
   Health health{};
   BusResult result;
   for (int tries = 3; tries > 0; --tries)
     if ((result = read_health(health))) break;
-  if (!result || !(health.volts > 0)) throw BusError("cannot read the servos' supply voltage, which the 6 V cap needs");
-  for (std::uint8_t id : servo_ids()) put(id, kGoalPwm, goal_pwm_for(health.volts));
+  if (!result || !(health.volts > 0)) throw BusError("cannot read the servos' supply voltage, which the motor limits need");
+  for (std::uint8_t id : servo_ids()) put(id, kGoalPwm, goal_pwm_for(health.volts, settings_.max_amps));
 }
 
 BusResult Body::torque(bool on) noexcept {
@@ -171,7 +173,7 @@ BusResult Body::read_health(Health& out) noexcept {
 BusResult Body::write_pwm_cap(double pack_volts) noexcept {
   Packet p(kBroadcast, kSyncWrite);
   p.u16(kGoalPwm.address).u16(kGoalPwm.size);
-  for (std::uint8_t id : servo_ids()) p.u8(id).u16(static_cast<std::uint16_t>(goal_pwm_for(pack_volts)));
+  for (std::uint8_t id : servo_ids()) p.u8(id).u16(static_cast<std::uint16_t>(goal_pwm_for(pack_volts, settings_.max_amps)));
   return bus_.send(p.finish()) ? BusResult{} : BusResult{BusFault::line_gone};
 }
 

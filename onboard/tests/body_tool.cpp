@@ -1,5 +1,5 @@
 // Test helper: carries out driver calls read from stdin, one per line, and prints what they returned.
-// The first line is the calibration: gains p d, then id, direction and zero offset per joint, then the IMU mount.
+// The first line is the calibration: P gain, D gain and current limit, then id, direction and zero offset per joint, then the IMU mount.
 #include <cstdio>
 #include <exception>
 #include <iostream>
@@ -22,14 +22,14 @@ void print(const T& values) {
 
 int main(int argc, char** argv) try {
   if (argc != 2) return 2;
-  Gains gains;
+  ServoSettings settings;
   Calibration c;
   std::array<std::uint32_t, kJoints> ids;
-  std::cin >> gains.p >> gains.d;
+  std::cin >> settings.p_gain >> settings.d_gain >> settings.max_amps;
   for (std::size_t i = 0; i < kJoints; ++i) std::cin >> ids[i] >> c.direction[i] >> c.zero_offset[i];
   for (auto& row : c.imu_mount)
     for (double& v : row) std::cin >> v;
-  Body body(argv[1], ids, c, gains);
+  Body body(argv[1], ids, c, settings);
 
   for (std::string call; std::cin >> call;) {
     if (call == "setup") {
