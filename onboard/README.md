@@ -81,7 +81,8 @@ onboard/build/soccat-bus watch /dev/ttyS2 600
 
 `Body::setup()` runs with torque off. It sets Return Delay 0, position mode and Shutdown 52 where they differ,
 then the P, I and D gains, then Goal PWM. Goal PWM follows the same 6 V rule as `soccat-servo pwm-cap`. If the
-supply voltage cannot be read, setup fails rather than leave the motors uncapped. Torque is switched off when
+supply voltage cannot be read, setup fails rather than leave the motors uncapped. On a 5 V supply the cap is the
+full 885 and changes nothing; it stays as protection against a wrong or failed supply. Torque is switched off when
 the program ends normally.
 
 ## The control loop
@@ -104,12 +105,28 @@ What stops the robot:
 
 | When | What it does |
 |---|---|
-| Every start | Motors off until asked. Refused without calibration, on low supply voltage, with a hot servo or a joint far out of range |
+| Every start | Motors off until asked. Refused without calibration, with the supply too low or too high, with a hot servo or a joint far out of range |
 | No command for 0.5 s | Stands still and keeps its balance; sitting, it stays seated |
 | No sensors for 0.2 s, a number that is not finite, or a dead serial line | Motors off |
-| Supply under 6.4 V or a servo at 70 °C, for 5 s | Sits down, then motors off 3 s later |
+| Supply too low or too high, or a servo at 70 °C, for 5 s | Sits down, then motors off 3 s later |
 | Not up 30 s after a fall | Motors off |
 | The program is stopped | Motors off |
+
+The supply limits come from `bus_volts` under `servo` in `robot.yaml`:
+
+| `bus_volts` | Supply | Too low | Too high |
+|---|---|---|---|
+| `5` | regulated 5 V | under 4.5 V | over 5.5 V |
+| left out | the battery | under 6.4 V | over 9 V |
+
+Set it to `5` for the regulated supply; without it, the robot refuses to start at 5 V. Behind a converter these
+limits show a converter that cannot keep up or has failed. They **do not show how full the battery is**: nothing
+here warns before it is empty.
+
+**Position P gain.** The robot uses the gain in the model pack unless `p_gain` under `servo` in `robot.yaml` sets
+another. The gain sets a share of the supply voltage, so the same number is softer at 5 V. The v1.5 policies were
+trained at 400 on 6.5–8.2 V. In simulation at 5 V, 400 makes them walk and turn about a quarter slower, and 590 brings
+back their normal speed. Neither gets them up after a fall. Policies trained at 5 V need the gain they were trained with.
 
 If `soccat-control` itself crashes or is killed, the servos keep holding their last position until it starts again,
 when it switches them off first. The XL330's Bus Watchdog could cover that gap; it needs a bench test.

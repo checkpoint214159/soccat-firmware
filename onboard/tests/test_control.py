@@ -28,6 +28,7 @@ d_gain 0
 gyro_dps 0.0175
 imu_mount 1 0 0 0 1 0 0 0 1
 min_volts 6.4
+max_volts 9
 max_temp_c 70
 link_timeout_s 0.5
 """ + "".join(f"servo {i} 1 0.0\n" for i in IDS)
@@ -79,6 +80,14 @@ class Client:
         return s
 
 
+def connect(path, p):
+    for _ in range(100):
+        if path.exists():
+            return Client(path)
+        time.sleep(0.05)
+    raise AssertionError(p.stdout.read() if p.poll() is not None else "no socket")
+
+
 @pytest.fixture
 def robot(program, policies, tmp_path):
     """(bus, the running program, a function that connects a client)"""
@@ -90,13 +99,7 @@ def robot(program, policies, tmp_path):
     p = subprocess.Popen([*program("soccat-control"), str(tmp_path / "robot.conf"), str(policies), str(tmp_path / "s")],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
-    def connect():
-        for _ in range(100):
-            if (tmp_path / "s").exists():
-                return Client(tmp_path / "s")
-            time.sleep(0.05)
-        raise AssertionError(p.stdout.read() if p.poll() is not None else "no socket")
-    yield bus, p, connect
+    yield bus, p, lambda: connect(tmp_path / "s", p)
     if p.poll() is None:
         p.kill()
     p.wait()
@@ -133,6 +136,33 @@ def test_cap_follows_the_battery_while_on(robot):
         bus.mem[i][144] = 82
     c.drive(1.3)
     assert {bus.register(i, 100, 2) for i in IDS} == {648}
+
+
+def test_a_regulated_supply(program, policies, tmp_path):
+    bus = FakeBus()
+    settings = CONFIG.replace("min_volts 6.4", "min_volts 4.5").replace("max_volts 9", "max_volts 5.5")
+    (tmp_path / "c").write_text(settings.format(port=bus.port))
+
+    def supply(tenths):
+        for i in IDS:
+            bus.mem[i][144] = tenths
+    supply(74)                                              # wired to the battery by mistake
+    p = subprocess.Popen([*program("soccat-control"), str(tmp_path / "c"), str(policies), str(tmp_path / "s")],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        c = connect(tmp_path / "s", p)
+        while not c.state().has_sensors:
+            pass
+        assert "too high: 7.4 V" in c.order(cp.ARM).refusal
+        assert torque(bus) == {0}
+        supply(50)
+        c.on()
+        c.drive(1.3)
+        assert {bus.register(i, 100, 2) for i in IDS} == {885}    # no cap needed
+    finally:
+        p.terminate()
+        p.wait(5)
+        bus.close()
 
 
 def test_a_lost_servo_lets_the_others_go(robot):

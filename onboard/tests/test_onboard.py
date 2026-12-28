@@ -177,6 +177,9 @@ def test_config_refuses_other_hardware(packs):
     pack = soccat_onboard.PackInfo(packs[0])
     cfg = config.load("/nonexistent")
     assert soccat_onboard.control_config(cfg, pack).count("\nservo ") == 16
+    assert "min_volts 6.4\nmax_volts 9.0\n" in soccat_onboard.control_config(cfg, pack)
+    cfg["servo"]["bus_volts"] = 5
+    assert "min_volts 4.5\nmax_volts 5.5\n" in soccat_onboard.control_config(cfg, pack)
     cfg["servo"]["kind"] = "hd1910"
     with pytest.raises(ValueError, match="XL330"):
         soccat_onboard.control_config(cfg, pack)

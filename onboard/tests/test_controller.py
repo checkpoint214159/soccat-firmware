@@ -96,6 +96,7 @@ def test_nothing_moves_before_arm(robot):
 
 @pytest.mark.parametrize("change, why", [
     (dict(calibrated=False), "not calibrated"), (dict(read_fails=True), "no sensor data"), (dict(volts=6.0), "too low: 6.0 V"),
+    (dict(volts=9.5), "too high: 9.5 V"),
     (dict(celsius=75), "too hot"), (dict(pos=np.eye(16)[3] * 2.0), "left_knee"), (dict(write_fails=True), "serial line"),
     (dict(torque_fails=True), "not every servo")])
 def test_arm_is_refused(robot, change, why):
@@ -156,8 +157,9 @@ def test_torque_off_is_tried_until_confirmed(robot):
     assert not robot.step().torque and robot.log[-1] == "torque off confirmed"
 
 
-@pytest.mark.parametrize("change, why", [(dict(volts=6.0), "servo supply low (6.0 V)"), (dict(celsius=80), "servo hot (80 deg C)")])
-def test_low_battery_or_heat_sits_down_then_lets_go(robot, change, why):
+@pytest.mark.parametrize("change, why", [(dict(volts=6.0), "servo supply low (6.0 V)"), (dict(volts=9.5), "servo supply high (9.5 V)"),
+                                          (dict(celsius=80), "servo hot (80 deg C)")])
+def test_a_bad_supply_or_heat_sits_down_then_lets_go(robot, change, why):
     robot.on()
     robot.ask["twist"] = (0.2, 0, 0)
     for k, v in change.items():

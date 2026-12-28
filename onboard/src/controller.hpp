@@ -60,7 +60,9 @@ struct Request {
 
 struct Safety {
   bool calibrated = false;
-  double min_volts = 6.4, max_celsius = 70, link_timeout_s = 0.5;
+  double min_volts = 6.4;
+  double max_volts = 9;  // more is not the supply this robot was set up for
+  double max_celsius = 70, link_timeout_s = 0.5;
 };
 
 struct PolicySet {
@@ -136,7 +138,7 @@ class Controller {
   std::uint32_t read_fails_ = 0, total_fails_ = 0;
   std::uint32_t alerts_ = 0;
   double health_at_;
-  int low_power_ = 0, hot_ = 0;
+  int bad_power_ = 0, hot_ = 0;
 
   Request request_;
   double request_at_;

@@ -89,6 +89,10 @@ std::string Controller::arm(double now) {
     std::snprintf(text, sizeof text, "servo supply too low: %.1f V (needs %g)", health_.volts, safety_.min_volts);
     return text;
   }
+  if (health_.volts > safety_.max_volts) {
+    std::snprintf(text, sizeof text, "servo supply too high: %.1f V (at most %g)", health_.volts, safety_.max_volts);
+    return text;
+  }
   if (const int hottest = std::ranges::max(health_.celsius); hottest >= safety_.max_celsius)
     return "a servo is too hot: " + std::to_string(hottest) + " deg C";
   std::string far;
@@ -117,7 +121,7 @@ std::string Controller::arm(double now) {
   mode_ = Mode::arming;
   armed_at_.reset();
   sit_ = forced_sit_ = fallen_ = stairs_on_ = kicking_ = false;
-  low_power_ = hot_ = 0;
+  bad_power_ = hot_ = 0;
   twist_ = {};
   request_ = {};
   kick_number_ = 0;
@@ -211,19 +215,20 @@ void Controller::watch_alerts(double now) noexcept {
 void Controller::watch_power(double now) noexcept {
   if (io_.read_health(health_) && mode_ != Mode::limp) (void)io_.write_pwm_cap(health_.volts);  // the read notices a dead line
   const int hottest = std::ranges::max(health_.celsius);
-  low_power_ = 0 < health_.volts && health_.volts < safety_.min_volts ? low_power_ + 1 : 0;
+  const bool low = health_.volts < safety_.min_volts;
+  bad_power_ = health_.volts > 0 && (low || health_.volts > safety_.max_volts) ? bad_power_ + 1 : 0;
   hot_ = hottest >= safety_.max_celsius ? hot_ + 1 : 0;
-  if (mode_ == Mode::limp || std::max(low_power_, hot_) < kPowerTroubleMax) return;
+  if (mode_ == Mode::limp || std::max(bad_power_, hot_) < kPowerTroubleMax) return;
   Text why;
-  if (low_power_ >= kPowerTroubleMax)
-    std::snprintf(why.data(), why.size(), "servo supply low (%.1f V)", health_.volts);
+  if (bad_power_ >= kPowerTroubleMax)
+    std::snprintf(why.data(), why.size(), "servo supply %s (%.1f V)", low ? "low" : "high", health_.volts);
   else
     std::snprintf(why.data(), why.size(), "servo hot (%d deg C)", hottest);
   if (mode_ == Mode::on && !sit_ && !fallen_ && model_.can_sit) {
     log(now, "%s: sitting down", why.data());
     forced_sit_ = true;
     set_sit(true, now);
-    low_power_ = hot_ = kPowerTroubleMax - kSitDownChecks;
+    bad_power_ = hot_ = kPowerTroubleMax - kSitDownChecks;
   } else {
     go_limp(now, why.data());
   }

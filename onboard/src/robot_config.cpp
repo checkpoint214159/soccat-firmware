@@ -11,8 +11,8 @@ RobotConfig load_robot_config(const std::string& path) {
   std::ifstream file(path);
   if (!file) throw ConfigError(path + ": cannot open it");
   RobotConfig c;
-  std::set<std::string> missing{"port", "calibrated", "d_gain", "gyro_dps", "imu_mount", "min_volts", "max_temp_c",
-                                "link_timeout_s"};
+  std::set<std::string> missing{"port", "calibrated", "d_gain", "gyro_dps", "imu_mount", "min_volts", "max_volts",
+                                "max_temp_c", "link_timeout_s"};
   std::string line;
   for (int number = 1; std::getline(file, line); ++number) {
     std::istringstream in(line);
@@ -34,6 +34,8 @@ RobotConfig load_robot_config(const std::string& path) {
         for (double& v : row) in >> v;
     } else if (name == "min_volts") {
       in >> c.safety.min_volts;
+    } else if (name == "max_volts") {
+      in >> c.safety.max_volts;
     } else if (name == "max_temp_c") {
       in >> c.safety.max_celsius;
     } else if (name == "link_timeout_s") {
