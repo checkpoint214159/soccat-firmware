@@ -1,13 +1,13 @@
 # soccat-firmware
 
 Low-level software for **SoCCat**, the 25 cm walking cat robot for NUS SoC: bring-up tools, and
-the start of the C++ program that runs the walking policy on the robot.
+the C++ program that runs the walking policy on the robot.
 
 - **Board setup** for the Radxa ZERO 3W, so the robot HAT can use its servo bus.
 - **`soccat-servo`**, a command-line tool to find, number, configure and check the 16
   Dynamixel XL330-M288-T servos.
-- **`onboard/`**, the control loop in C++. So far it has the walking policy and the servo and IMU
-  drivers, not yet the loop that joins them.
+- **`onboard/`**, the control loop in C++: walking policy, servo and IMU drivers, and the 50 Hz loop with its
+  safety stops. Tested in simulation only so far.
 - **Hardware notes**: which board is which, connector pinouts, power, and the servo ID map.
 
 The full wiring diagram is the "SoCCat XL330 wiring" artifact (draft v0.9); this repo's
@@ -19,7 +19,7 @@ The full wiring diagram is the "SoCCat XL330 wiring" artifact (draft v0.9); this
 |---|---|
 | `board/setup-board.sh` | One-time Armbian setup: gives UART2 (pins 8/10) to the servos. [Docs](docs/board-setup.md) |
 | `soccat_firmware/` | The `soccat-servo` tool and the XL330 control table |
-| `onboard/` | The walking policy and the drivers in C++, and the tool that converts trained models. [Docs](onboard/README.md) |
+| `onboard/` | The control loop in C++, and the tool that converts trained models for it. [Docs](onboard/README.md) |
 | `docs/hardware.md` | Boards, pinouts, power, servo IDs |
 | `docs/bench-test.md` | Testing servos on a desk with the hub, a battery and a U2D2 |
 | `docs/servo-setup.md` | Numbering and configuring each servo, and why each setting |

@@ -65,6 +65,9 @@ class Body {
   // Tells every servo, whatever the others answer. A failure names the joints that did not confirm.
   [[nodiscard]] BusResult torque(bool on) noexcept;
 
+  // One message that switches every motor off at once. Nothing confirms it: call torque(false) after it.
+  void let_go() noexcept;
+
   // The loop's calls. None of them allocates, throws or retries; `read` takes 12 ms at most.
   [[nodiscard]] BusResult read(Reading& out) noexcept;
   [[nodiscard]] BusResult write(const JointVec& targets) noexcept;  // rad

@@ -67,6 +67,7 @@ Body::Body(const std::string& port, const std::array<std::uint32_t, kJoints>& se
 }
 
 Body::~Body() {
+  if (torque_on_) let_go();
   for (int tries = 3; torque_on_ && tries > 0; --tries) (void)torque(false);
 }
 
@@ -106,6 +107,13 @@ BusResult Body::torque(bool on) noexcept {
   if (silent) return {BusFault::servo_silent, silent};
   torque_on_ = on;
   return {};
+}
+
+void Body::let_go() noexcept {
+  Packet p(kBroadcast, kSyncWrite);
+  p.u16(kTorqueEnable.address).u16(kTorqueEnable.size);
+  for (std::uint8_t id : servo_ids()) p.u8(id).u8(0);
+  (void)bus_.send(p.finish());
 }
 
 BusResult Body::read(Reading& out) noexcept {

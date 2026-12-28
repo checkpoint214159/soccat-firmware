@@ -18,21 +18,12 @@ using namespace soccat;
 
 namespace {
 
-constexpr float kMaxError = 1e-4f;    // rad
 constexpr double kMaxP99Us = 1000.0;  // 1 ms of the 20 ms step
 constexpr int kTimedSteps = 20'000;
 
 bool check(const char* path) {
   const Model model = load_model(path);
-  float error = 0;
-  for (std::size_t n = 0; n < model.check_inputs.size(); ++n) {
-    JointVec y;
-    run_network(model, model.check_inputs[n], y);
-    for (std::size_t i = 0; i < kJoints; ++i) {
-      const float e = std::fabs(y[i] - model.check_outputs[n][i]);
-      if (!(e <= error)) error = e;  // a NaN sticks
-    }
-  }
+  const float error = largest_error(model);
 
   Policy policy(model);
   Sensors sensors{{}, {0, 0, -1}, model.default_pos, {}};

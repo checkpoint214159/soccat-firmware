@@ -12,7 +12,8 @@ option(SOCCAT_STATIC "Link statically: one file to copy to the board" OFF)
 
 add_library(soccat STATIC
   src/model.cpp src/network.cpp src/policy.cpp
-  src/serial_port.cpp src/dynamixel.cpp src/imu.cpp src/body.cpp)
+  src/serial_port.cpp src/dynamixel.cpp src/imu.cpp src/body.cpp
+  src/controller.cpp src/link.cpp src/robot_config.cpp)
 target_include_directories(soccat PUBLIC src)
 target_compile_options(soccat PRIVATE -Wall -Wextra -Wconversion -Wshadow)
 
@@ -27,4 +28,6 @@ endfunction()
 
 soccat_program(soccat-policy src/policy_main.cpp)
 soccat_program(soccat-bus src/bus_main.cpp)
+soccat_program(soccat-control src/control_main.cpp)
 soccat_program(body-tool tests/body_tool.cpp)  # drives the servo driver for tests/test_body.py
+soccat_program(controller-tool tests/controller_tool.cpp)  # steps the controller for tests/test_controller.py

@@ -5,9 +5,11 @@ The parts of the program that will walk SoCCat, without Python or ONNX Runtime:
 - **Policy** (phase 1): the network, its 68 inputs, the gait clock and the left-right mirror.
 - **Drivers** (phase 2): the 16 XL330 servos and the IMU board on the servo bus.
 
-The loop that joins them, with its safety stops, is phase 3 and not here yet. The two commands,
-`soccat-policy` and `soccat-bus`, **cannot move the robot**: the first never opens the bus and the
-second only sends read requests.
+- **Control loop** (phase 3): `soccat-control` joins them 50 times a second, with the safety stops.
+
+`soccat-control` **moves the robot**. It has only run on a simulated one: bench tests come first (phase 4).
+`soccat-policy` and `soccat-bus` cannot move it: the first never opens the bus and the second only sends read
+requests.
 
 | Path | What it is |
 |---|---|
@@ -18,6 +20,11 @@ second only sends read requests.
 | `src/serial_port.*`, `src/dynamixel.*` | The serial line and Dynamixel protocol 2.0 |
 | `src/imu.*` | Turns the IMU board's sample into turn rate, gravity and heading |
 | `src/body.*` | The robot as 16 joint angles and an IMU: setup, torque, read, write, 6 V cap |
+| `src/controller.*` | The loop's logic: modes, falls, power, gestures, which policy is in charge |
+| `src/link.*`, `src/protocol.hpp` | The local socket to the Python API, and its messages |
+| `src/robot_config.*` | One robot's settings, made from its `robot.yaml` |
+| `src/control_main.cpp` | The `soccat-control` command |
+| `python/` | MicroSocCat's control page and API, driving `soccat-control` |
 | `src/policy_main.cpp`, `src/bus_main.cpp` | The `soccat-policy` and `soccat-bus` commands |
 | `tools/export_policy.py` | Turns a MicroSocCat model pack into `.scpol` files |
 
@@ -76,3 +83,45 @@ onboard/build/soccat-bus watch /dev/ttyS2 600
 then the P, I and D gains, then Goal PWM. Goal PWM follows the same 6 V rule as `soccat-servo pwm-cap`. If the
 supply voltage cannot be read, setup fails rather than leave the motors uncapped. Torque is switched off when
 the program ends normally.
+
+## The control loop
+
+`soccat-control` owns the servo bus. MicroSocCat's control page and API run beside it in Python, and send it what
+the robot should do now over a local socket that only the same user can open:
+
+```bash
+export PYTHONPATH=MICROSOCCAT/runtime
+python onboard/python/soccat_onboard.py config robot.yaml PACK_FOLDER robot.conf
+onboard/build/soccat-control robot.conf POLICY_FOLDER control.sock
+python onboard/python/soccat_onboard.py serve robot.yaml PACK_FOLDER control.sock     # http://127.0.0.1:8765
+```
+
+`robot.yaml` is the file MicroSocCat's `calibrate` writes, `PACK_FOLDER` is a model pack, and `POLICY_FOLDER` holds
+what `export_policy.py` made from it. To try this without a robot, give `config` the `robot.yaml` that MicroSocCat's
+`runtime/sim_robot.py` writes.
+
+What stops the robot:
+
+| When | What it does |
+|---|---|
+| Every start | Motors off until asked. Refused without calibration, on low supply voltage, with a hot servo or a joint far out of range |
+| No command for 0.5 s | Stands still and keeps its balance; sitting, it stays seated |
+| No sensors for 0.2 s, a number that is not finite, or a dead serial line | Motors off |
+| Supply under 6.4 V or a servo at 70 °C, for 5 s | Sits down, then motors off 3 s later |
+| Not up 30 s after a fall | Motors off |
+| The program is stopped | Motors off |
+
+If `soccat-control` itself crashes or is killed, the servos keep holding their last position until it starts again,
+when it switches them off first. The XL330's Bus Watchdog could cover that gap; it needs a bench test.
+
+Not done yet: a system service, and MicroSocCat's `push`, `doctor` and `calibrate` while `soccat-control` runs.
+Stop it before using them.
+
+## Tests
+
+`pytest onboard/tests` builds the programs and runs them on fake servo buses. With MicroSocCat and
+soccat_rl's environment it also compares every step with the Python runtime and walks the simulated robot:
+
+```bash
+MICROSOCCAT=/path/to/MicroSocCat pytest onboard/tests
+```

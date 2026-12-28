@@ -41,4 +41,18 @@ void run_network(const Model& model, const InputVec& input, JointVec& output) no
   std::copy_n(in, kJoints, output.begin());
 }
 
+float largest_error(const Model& model) noexcept {
+  float error = 0;
+  for (std::size_t n = 0; n < model.check_inputs.size(); ++n) {
+    JointVec y;
+    run_network(model, model.check_inputs[n], y);
+    for (std::size_t i = 0; i < kJoints; ++i) {
+      const float e = std::fabs(y[i] - model.check_outputs[n][i]);
+      if (!(e <= error)) error = e;
+      if (std::isnan(e)) return e;
+    }
+  }
+  return error;
+}
+
 }  // namespace soccat
