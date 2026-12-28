@@ -28,6 +28,7 @@ from soccat_runtime.bus import BusError, Health, Sensors
 from soccat_runtime.control import IN_PLACE, UPPER, Refused, Robot
 from soccat_runtime.pack import PackError
 
+CONVERTER_AMPS = 0.6    # of each motor at stall, behind a converter. A starting value: not measured on a real motor yet
 ANSWER_S = 15.0     # to switch on or off; a bus full of silent servos takes this long to give up on
 
 
@@ -249,10 +250,12 @@ def control_config(cfg: dict, pack: PackInfo) -> str:
     # Behind a converter, 10% over its voltage means it has failed or the servos are wired to the battery.
     safety["max_volts"] = 9.0 if supply is None else round(1.1 * float(supply), 2)
     p_gain, amps = cfg["servo"]["p_gain"], cfg["servo"].get("max_current_a")
+    if amps is None and supply is not None:
+        amps = CONVERTER_AMPS
     lines = ["# Written by soccat_onboard.py from robot.yaml; change that instead.",
              f"port {cfg['servo']['port']}", f"calibrated {int(cfg['calibrated'])}",
              *([f"p_gain {round(p_gain)}"] if p_gain else []), f"d_gain {int(cfg['servo']['d_gain'])}",
-             *([f"max_current_a {float(amps)}"] if amps is not None else []),
+             *([f"max_current_a {float(amps)}"] if amps else []),
              f"gyro_dps {cfg['imu']['gyro_dps']}", "imu_mount " + " ".join(str(float(v)) for row in cfg["imu_mount"] for v in row),
              *(f"{k} {float(safety[k])}" for k in ("min_volts", "max_volts", "max_temp_c", "link_timeout_s")),
              *(f"servo {i} {cfg['directions'].get(i, 1)} {float(cfg['zero_offsets'].get(i, 0.0))}" for i in pack.servo_ids)]
