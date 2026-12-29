@@ -25,7 +25,8 @@ Text summary of the wiring diagram (draft v0.9).
 - **Protocol:** Dynamixel Protocol 2.0, half-duplex TTL on one wire. New servos are ID 1 at
   57,600 baud; the robot runs at 1,000,000.
 - **Voltage:** the battery itself, 6.6–8.4 V, with no regulator. Software caps the motor
-  drive at about 6 V (Goal PWM). See [servo-setup.md](servo-setup.md).
+  drive at about 6 V (Goal PWM). See [servo-setup.md](servo-setup.md). A regulated 5 V supply was
+  considered on 28 Dec 2026 and dropped on 29 Dec.
 
 ### Topology
 

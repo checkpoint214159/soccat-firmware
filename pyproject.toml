@@ -15,6 +15,8 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+# to turn model packs into files for onboard/ (on the laptop, not on the robot)
+policy = ["numpy", "onnx", "onnxruntime"]
 
 [project.scripts]
 soccat-servo = "soccat_firmware.cli:main"
@@ -23,4 +25,4 @@ soccat-servo = "soccat_firmware.cli:main"
 packages = ["soccat_firmware"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "onboard/tests"]
