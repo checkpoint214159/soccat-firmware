@@ -19,7 +19,9 @@ inline constexpr double kMotorOhms = 5.0 / 1.47;    // from its stall current at
 // `max_amps` also limits the supply current of a stalled motor; 0: no limit. In position mode the factory firmware
 // ignores Current Limit and Goal Current, so Goal PWM has to do it. At a duty d a stalled motor draws d * d * volts / R
 // from the supply. A motor that is being turned backwards by its load can draw more.
-int goal_pwm_for(double pack_volts, double max_amps = 0) noexcept;
+//
+// `max_watts` limits the same thing as a power, so the motors stay equally strong as the battery drains; 0: no limit.
+int goal_pwm_for(double pack_volts, double max_amps = 0, double max_watts = 0) noexcept;
 
 // What belongs to one physical robot.
 struct Calibration {
@@ -31,7 +33,7 @@ struct Calibration {
 
 struct ServoSettings {
   int p_gain, d_gain;
-  double max_amps = 0;  // of each motor at stall; 0: no limit
+  double max_amps = 0, max_watts = 0;  // of each motor at stall; 0: no limit
 };
 
 enum class BusFault { none, line_gone, servo_silent, imu_silent, imu_no_orientation, imu_frozen, bad_target };

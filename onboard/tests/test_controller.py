@@ -23,7 +23,7 @@ from soccat_firmware.servos import JOINTS  # noqa: E402
 MICROSOCCAT = os.environ.get("MICROSOCCAT")
 NAMES = [JOINTS[i].name for i in range(1, 17)]
 UPPER = ["neck_yaw", "head_pitch", "left_shoulder_pitch", "left_shoulder_roll", "right_shoulder_pitch", "right_shoulder_roll"]
-STEP_IN, STEP_OUT = struct.Struct("<2d38f2f3f6f4B7Bx"), struct.Struct("<16f2I5B3x160s400s")
+STEP_IN, STEP_OUT = struct.Struct("<2d38f2f3f6f4B8B"), struct.Struct("<16f2I5B3x160s400s")
 UPRIGHT, ON_ITS_SIDE = (0, 0, -1), (0, 1, 0)
 DT = 0.02
 
@@ -42,6 +42,7 @@ class Stepper:
         self.pos, self.vel = np.zeros(16), np.zeros(16)
         self.gyro, self.gravity = np.zeros(3), UPRIGHT
         self.calibrated, self.linked = True, True
+        self.ease = False
         self.read_fails = self.write_fails = self.torque_fails = False
         self.ask = dict(twist=(0, 0, 0), upper={}, sit=False, stairs=False, kick=0, hold_heading=True)
         self.log = []
@@ -53,7 +54,7 @@ class Stepper:
         self.p.stdin.write(STEP_IN.pack(
             self.now, self.yaw, *self.pos, *self.vel, *self.gyro, *self.gravity, self.volts, self.celsius, *a["twist"],
             *(a["upper"].get(n, math.nan) for n in UPPER), a["sit"], a["stairs"], a["kick"], a["hold_heading"], self.linked, arm, disarm,
-            self.read_fails, self.write_fails, self.torque_fails, self.calibrated))
+            self.read_fails, self.write_fails, self.torque_fails, self.calibrated, self.ease))
         self.p.stdin.flush()
         v = STEP_OUT.unpack(self.p.stdout.read(STEP_OUT.size))
         text, events = (b.split(b"\0", 1)[0].decode() for b in v[23:25])
@@ -210,6 +211,30 @@ def test_fall_and_get_up(robot):
     robot.gravity = UPRIGHT
     assert robot.go(0.5).fallen
     assert not robot.go(0.2).fallen and robot.log[-1].startswith("up again")
+
+
+@pytest.mark.parametrize("ease", [False, True])
+def test_targets_and_the_end_stops(program, policies, ease):
+    """The fake pack's joints go 1.5 rad each way. Absurd joint speeds make its network ask for far more."""
+    robot = Stepper(program, policies)
+    robot.ease = ease                                         # like the settings file: fixed from the start
+    robot.on()
+    robot.vel = np.linspace(-300, 300, 16)
+
+    def farthest(at):
+        robot.pos = np.full(16, float(at))
+        t = np.array([robot.step().target for _ in range(10)])
+        assert robot.out.mode == "on"
+        return pytest.approx((t.min(), t.max()), abs=1e-5)
+    assert farthest(0) == ((-2.9, 2.9) if ease else (-1.5, 1.5))
+    assert farthest(1.3) == ((-2.9, 2.1) if ease else (-1.5, 1.5))
+    assert farthest(-1.45) == ((-1.65, 2.9) if ease else (-1.5, 1.5))
+    assert farthest(1.55) == ((-2.9, 1.5) if ease else (-1.5, 1.5))    # past the stop: only back
+    robot.pos, robot.read_fails = np.zeros(16), True          # where the joint is now is not known
+    robot.step()
+    assert np.abs(robot.step().target).max() <= 1.5 + 1e-6
+    robot.p.stdin.close()
+    assert robot.p.wait(10) == 0
 
 
 def test_gives_up_after_30_seconds(robot):

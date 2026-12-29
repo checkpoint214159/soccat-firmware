@@ -29,6 +29,7 @@ from soccat_runtime.control import IN_PLACE, UPPER, Refused, Robot
 from soccat_runtime.pack import PackError
 
 CONVERTER_AMPS = 0.6    # of each motor at stall, behind a converter. A starting value: not measured on a real motor yet
+EASE_WATTS = 8.0        # of each motor at stall, with ease_end_stops. From simulation only
 ANSWER_S = 15.0     # to switch on or off; a bus full of silent servos takes this long to give up on
 
 
@@ -252,10 +253,14 @@ def control_config(cfg: dict, pack: PackInfo) -> str:
     p_gain, amps = cfg["servo"]["p_gain"], cfg["servo"].get("max_current_a")
     if amps is None and supply is not None:
         amps = CONVERTER_AMPS
+    ease, watts = bool(cfg["servo"].get("ease_end_stops")), cfg["servo"].get("max_power_w")
+    if watts is None and ease:
+        watts = EASE_WATTS
     lines = ["# Written by soccat_onboard.py from robot.yaml; change that instead.",
              f"port {cfg['servo']['port']}", f"calibrated {int(cfg['calibrated'])}",
              *([f"p_gain {round(p_gain)}"] if p_gain else []), f"d_gain {int(cfg['servo']['d_gain'])}",
              *([f"max_current_a {float(amps)}"] if amps else []),
+             *([f"max_power_w {float(watts)}"] if watts else []), *(["ease_end_stops 1"] if ease else []),
              f"gyro_dps {cfg['imu']['gyro_dps']}", "imu_mount " + " ".join(str(float(v)) for row in cfg["imu_mount"] for v in row),
              *(f"{k} {float(safety[k])}" for k in ("min_volts", "max_volts", "max_temp_c", "link_timeout_s")),
              *(f"servo {i} {cfg['directions'].get(i, 1)} {float(cfg['zero_offsets'].get(i, 0.0))}" for i in pack.servo_ids)]

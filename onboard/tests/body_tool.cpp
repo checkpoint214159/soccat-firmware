@@ -25,7 +25,7 @@ int main(int argc, char** argv) try {
   ServoSettings settings;
   Calibration c;
   std::array<std::uint32_t, kJoints> ids;
-  std::cin >> settings.p_gain >> settings.d_gain >> settings.max_amps;
+  std::cin >> settings.p_gain >> settings.d_gain >> settings.max_amps >> settings.max_watts;
   for (std::size_t i = 0; i < kJoints; ++i) std::cin >> ids[i] >> c.direction[i] >> c.zero_offset[i];
   for (auto& row : c.imu_mount)
     for (double& v : row) std::cin >> v;

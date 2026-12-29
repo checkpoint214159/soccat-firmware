@@ -30,6 +30,11 @@ RobotConfig load_robot_config(const std::string& path) {
     } else if (name == "max_current_a") {
       if (in >> c.max_amps && !(c.max_amps > 0 && c.max_amps <= 1.75))
         throw ConfigError(path + ": max_current_a must be over 0 and at most 1.75; leave it out for no limit");
+    } else if (name == "max_power_w") {
+      if (in >> c.max_watts && !(c.max_watts > 0 && c.max_watts <= 11))
+        throw ConfigError(path + ": max_power_w must be over 0 and at most 11; leave it out for no limit");
+    } else if (name == "ease_end_stops") {
+      in >> c.safety.ease_end_stops;
     } else if (name == "gyro_dps") {
       in >> c.gyro_degrees_per_count;
     } else if (name == "imu_mount") {

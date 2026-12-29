@@ -34,6 +34,10 @@ constexpr double kGestureSpeed = 4.0;         // rad/s
 constexpr float kHeadRightMax = -0.30f;       // rad, while walking
 constexpr double kHeadStartSeconds = 0.6;
 
+// With ease_end_stops: how far ahead of the joint a target may lie, as a multiple of what is left to the limit.
+constexpr float kEase = 4;
+constexpr float kFarthestTarget = 2.9f;       // rad, a little inside the servo's own range
+
 enum Upper : std::size_t { kNeckYaw = 0, kLeftShoulderPitch = 2, kRightShoulderPitch = 4 };
 
 double wrap(double a) {
@@ -410,6 +414,11 @@ void Controller::send(double now, const JointVec& target) noexcept {
     if (mode_ == Mode::arming) {  // a joint resting a little outside its range is eased back, not snapped
       low = std::min(low, start_[i]);
       high = std::max(high, start_[i]);
+    }
+    if (safety_.ease_end_stops && mode_ == Mode::on && read_fails_ == 0) {  // needs to know where the joint is now
+      const float at = reading_->sensors.joint_pos[i];
+      if (at > low) low = std::min(low, std::max(at - kEase * (at - low), -kFarthestTarget));
+      if (at < high) high = std::max(high, std::min(at + kEase * (high - at), kFarthestTarget));
     }
     target_[i] = std::clamp(target[i], low, high);
   }

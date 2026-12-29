@@ -35,10 +35,11 @@ std::int32_t i32_at(std::span<const std::uint8_t> b) noexcept {
 
 }  // namespace
 
-int goal_pwm_for(double pack_volts, double max_amps) noexcept {
+int goal_pwm_for(double pack_volts, double max_amps, double max_watts) noexcept {
   double pwm = kPwmMax;
   if (pack_volts > kMotorMaxVolts) pwm = kPwmMax * kMotorMaxVolts / pack_volts;
   if (max_amps > 0 && pack_volts > 0) pwm = std::min(pwm, kPwmMax * std::sqrt(max_amps * kMotorOhms / pack_volts));
+  if (max_watts > 0 && pack_volts > 0) pwm = std::min(pwm, kPwmMax * std::sqrt(max_watts * kMotorOhms) / pack_volts);
   return static_cast<int>(std::nearbyint(pwm));
 }
 
@@ -98,7 +99,7 @@ void Body::setup() {
   for (int tries = 3; tries > 0; --tries)
     if ((result = read_health(health))) break;
   if (!result || !(health.volts > 0)) throw BusError("cannot read the servos' supply voltage, which the motor limits need");
-  for (std::uint8_t id : servo_ids()) put(id, kGoalPwm, goal_pwm_for(health.volts, settings_.max_amps));
+  for (std::uint8_t id : servo_ids()) put(id, kGoalPwm, goal_pwm_for(health.volts, settings_.max_amps, settings_.max_watts));
 }
 
 BusResult Body::torque(bool on) noexcept {
@@ -173,7 +174,8 @@ BusResult Body::read_health(Health& out) noexcept {
 BusResult Body::write_pwm_cap(double pack_volts) noexcept {
   Packet p(kBroadcast, kSyncWrite);
   p.u16(kGoalPwm.address).u16(kGoalPwm.size);
-  for (std::uint8_t id : servo_ids()) p.u8(id).u16(static_cast<std::uint16_t>(goal_pwm_for(pack_volts, settings_.max_amps)));
+  const int cap = goal_pwm_for(pack_volts, settings_.max_amps, settings_.max_watts);
+  for (std::uint8_t id : servo_ids()) p.u8(id).u16(static_cast<std::uint16_t>(cap));
   return bus_.send(p.finish()) ? BusResult{} : BusResult{BusFault::line_gone};
 }
 

@@ -37,14 +37,16 @@ def packs(tmp_path_factory):
 
 
 class World:
-    def __init__(self, program, packs, folder):
+    def __init__(self, program, packs, folder, **servo):
         self.pack, policies = packs
         self.sim = sim_robot.SimRobot(json.loads((self.pack / "pack.json").read_text()), "xl330")
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.sim.run, args=(self.stop.is_set,), daemon=True)
         self.thread.start()
         self.yaml, self.socket = folder / "robot.yaml", folder / "s"
-        config.save(self.yaml, self.sim.calibration())
+        cfg = self.sim.calibration()
+        cfg["servo"] = {**cfg["servo"], **servo}
+        config.save(self.yaml, cfg)
         (folder / "robot.conf").write_text(soccat_onboard.control_config(config.load(self.yaml), soccat_onboard.PackInfo(self.pack)))
         self.control = subprocess.Popen([*program("soccat-control"), str(folder / "robot.conf"), str(policies), str(self.socket)])
         self.api = None
@@ -164,6 +166,18 @@ def test_gets_up_and_kicks(world):
     assert w.sim.truth()["up"] > 0.9 and w.get()["mode"] == "on"
 
 
+def test_gets_up_with_eased_targets(program, packs, tmp_path):
+    w = World(program, packs, tmp_path, ease_end_stops=True)
+    try:
+        assert "\nmax_power_w 8.0\nease_end_stops 1\n" in (tmp_path / "robot.conf").read_text()
+        w.on()                                                  # from the floor
+        cap = {int.from_bytes(w.sim.servos[i].mem[100:102], "little") for i in w.sim.ids}
+        assert max(cap) < 700                                   # 6 V alone would allow 718 at 7.4 V
+        assert w.sim.truth()["up"] > 0.9
+    finally:
+        w.close()
+
+
 def test_the_client_refuses_another_pack(world, packs, tmp_path):
     other = soccat.build_pack(tmp_path / "other", "o", {"main": Path(MICROSOCCAT) / "policies/soccat-v15/walk-quiet.onnx"})
     r = soccat_onboard.RemoteRobot(str(world.socket), soccat_onboard.PackInfo(other), *config.limits(config.DEFAULT))
@@ -179,6 +193,10 @@ def test_config_refuses_other_hardware(packs):
     assert soccat_onboard.control_config(cfg, pack).count("\nservo ") == 16
     assert "min_volts 6.4\nmax_volts 9.0\n" in soccat_onboard.control_config(cfg, pack)
     assert "max_current_a" not in soccat_onboard.control_config(cfg, pack)
+    assert "ease_end_stops" not in soccat_onboard.control_config(cfg, pack) and "max_power_w" not in soccat_onboard.control_config(cfg, pack)
+    for asked, line in ((None, "\nmax_power_w 8.0\nease_end_stops 1\n"), (5, "\nmax_power_w 5.0\nease_end_stops 1\n")):
+        eased = {**cfg, "servo": {**cfg["servo"], "ease_end_stops": True, "max_power_w": asked}}
+        assert line in soccat_onboard.control_config(eased, pack)
     cfg["servo"]["bus_volts"] = 5
     for asked, line in ((None, "\nmax_current_a 0.6\n"), (0.8, "\nmax_current_a 0.8\n")):
         cfg["servo"]["max_current_a"] = asked

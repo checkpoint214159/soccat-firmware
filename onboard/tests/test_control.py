@@ -258,6 +258,7 @@ def test_a_second_program_does_not_start(robot, program, policies, tmp_path):
     ("port", "prot", "unknown setting prot"), ("max_temp_c 70\n", "", "max_temp_c is missing"), ("servo 7 1", "servo 7 2", "1 or -1"),
     ("servo 7 1 0.0\n", "", "no servo 7"), ("d_gain 0", "d_gain x", "line 4"), ("min_volts 6.4", "min_volts 6.4 7", "line 7"),
     ("d_gain 0", "d_gain 0\nmax_current_a 0", "leave it out"), ("d_gain 0", "d_gain 0\nmax_current_a 6", "at most 1.75"),
+    ("d_gain 0", "d_gain 0\nmax_power_w 0", "leave it out"), ("d_gain 0", "d_gain 0\nease_end_stops 2", "line 5"),
     ("imu_mount 1", "imu_mount 2", "not a rotation"), ("imu_mount 1", "imu_mount -1", "mirror image")])
 def test_wrong_settings_are_refused(program, policies, tmp_path, old, new, why):
     (tmp_path / "c").write_text(CONFIG.format(port="/dev/none").replace(old, new, 1))

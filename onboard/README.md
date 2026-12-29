@@ -140,10 +140,31 @@ ROBOTIS' stall figure. It is not a strict limit: a motor turned backwards by its
 it. **The policy must be trained with the same limit**, as a
 duty limit of √(amps × 3.4 ÷ volts), which is `max_pwm` in the BAM motor model.
 
+**Power limit.** `max_power_w` limits the same thing in watts: 885 × √(watts × 3.4 Ω) ÷ supply volts. The motors then
+stay equally strong as the battery drains. 8 W gives each motor about 5.2 V: Goal PWM 550 at 8.4 V, 624 at 7.4 V and 699
+at 6.6 V. The lowest of all limits counts.
+
+**Easing off near the end stops.** Joint targets are normally clipped at the joint limits. The v1.5 policies were trained
+without that clip, and ask for targets past the limits to push harder when they get up. `ease_end_stops: true` under
+`servo` in `robot.yaml` allows that while a joint is far from its limit: a target may lie ahead of the joint by 4 times
+what is left to the limit, and never past ±2.9 rad. At the limit, the old clip is back. It also sets `max_power_w` to 8
+unless you give another value, and `0` switches that off. In simulation at 7.4 V and 8 W, out of 24 falls:
+
+| | Got up within 9 s | Fastest hit on an end stop | Highest total current | Highest in one cable chain |
+|---|---|---|---|---|
+| off (default) | 2 | 4.0 rad/s | 10.5 A | 5.1 A |
+| on | 21 | 8.6 rad/s | 11.9 A | 5.3 A |
+
+On a nearly empty battery (6.6 V) the currents with it on reach 12.8 A in total and 6.0 A in one chain.
+
+**It is off by default: do not use it on the robot yet.** Joints hit their end stops about twice as fast, and the cable
+plugs are rated for about 3 A per pin. First test one joint on a bench against its end stop, with the motor's
+temperature and its overload shutdown watched, and check the plugs and wiring.
+
 **Position P gain.** The robot uses the gain in the model pack unless `p_gain` under `servo` in `robot.yaml` sets
 another. The gain sets a share of the supply voltage, so the same number is softer at 5 V. The v1.5 policies were
 trained at 400 on 6.5–8.2 V. In simulation at 5 V, 400 makes them walk and turn about a quarter slower, and 590 brings
-back their normal speed. Neither gets them up after a fall. Policies trained at 5 V need the gain they were trained with.
+back their normal speed. Neither gets them up after a fall, unless `ease_end_stops` is on. Policies trained at 5 V need the gain they were trained with.
 
 If `soccat-control` itself crashes or is killed, the servos keep holding their last position until it starts again,
 when it switches them off first. The XL330's Bus Watchdog could cover that gap; it needs a bench test.

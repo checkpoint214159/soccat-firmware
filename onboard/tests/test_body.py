@@ -41,9 +41,9 @@ def bus():
 class Driver:
     """The C++ driver, one call at a time."""
 
-    def __init__(self, program, port, max_amps=0):
+    def __init__(self, program, port, max_amps=0, max_watts=0):
         self.p = subprocess.Popen([*program("body-tool"), port], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        self.p.stdin.write(f"400 0 {max_amps} " + " ".join(f"{i} {s} {z}" for i, s, z in zip(ORDER, SIGN, ZERO)) + " "
+        self.p.stdin.write(f"400 0 {max_amps} {max_watts} " + " ".join(f"{i} {s} {z}" for i, s, z in zip(ORDER, SIGN, ZERO)) + " "
                            + " ".join(str(v) for row in MOUNT for v in row) + "\n")
 
     def __call__(self, line: str) -> str:
@@ -154,6 +154,22 @@ def test_the_current_limit(program, bus, tenths, amps, pwm):
     d.close()
     assert {bus.register(i, 100, 2) for i in IDS} == {pwm}
     assert pwm <= 885 and (pwm / 885) ** 2 * tenths / 10 / (5 / 1.47) <= amps + 0.002
+
+
+@pytest.mark.parametrize("tenths, watts, pwm", [(84, 8, 550), (74, 8, 624), (66, 8, 699), (50, 8, 885), (84, 11, 632)])
+def test_the_power_limit_follows_the_battery(program, bus, tenths, watts, pwm):
+    for i in IDS:
+        bus.mem[i][144:146] = struct.pack("<H", tenths)
+    d = Driver(program, bus.port, max_watts=watts)
+    assert d("setup") == "setup ok"
+    assert {bus.register(i, 100, 2) for i in IDS} == {pwm}      # 8 W: always about 5.2 V at the motor
+    for i in IDS:
+        bus.mem[i][100:102] = struct.pack("<H", 885)
+    assert d(f"cap {tenths / 10}") == "cap ok 0"
+    d.read()
+    d.close()
+    assert {bus.register(i, 100, 2) for i in IDS} == {pwm}
+    assert (pwm / 885 * tenths / 10) ** 2 / (5 / 1.47) <= watts + 0.02
 
 
 def test_setup_stops_without_a_voltage_or_with_torque_on(bus, driver):

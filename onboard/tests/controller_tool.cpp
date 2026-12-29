@@ -18,7 +18,7 @@ struct StepIn {
   float volts, celsius;
   float twist[3], upper[kUpper];
   std::uint8_t sit, stairs, kick, hold_heading;
-  std::uint8_t has_request, arm, disarm, read_fails, write_fails, torque_fails, calibrated, pad;
+  std::uint8_t has_request, arm, disarm, read_fails, write_fails, torque_fails, calibrated, ease;
 };
 static_assert(sizeof(StepIn) == 224);
 
@@ -94,6 +94,7 @@ int main(int argc, char** argv) try {
     if (!c) {
       Safety safety;
       safety.calibrated = in.calibrated;
+      safety.ease_end_stops = in.ease;
       c.emplace(io, PolicySet{&main_model, stairs ? &*stairs : nullptr, kick ? &*kick : nullptr}, safety, events, in.now);
     }
     std::string refusal;

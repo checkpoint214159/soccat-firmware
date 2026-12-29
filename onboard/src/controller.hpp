@@ -63,6 +63,9 @@ struct Safety {
   double min_volts = 6.4;
   double max_volts = 9;  // more is not the supply this robot was set up for
   double max_celsius = 70, link_timeout_s = 0.5;
+  // Off: joint targets are clipped at the joint limits. On: a target may lie past a limit, for more force, while the
+  // joint itself is far from it. Joints then reach their end stops faster. Not tried on a real joint yet.
+  bool ease_end_stops = false;
 };
 
 struct PolicySet {
