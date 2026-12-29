@@ -24,10 +24,9 @@ Text summary of the wiring diagram (draft v0.9).
   puts battery voltage on an XL330's data pin.
 - **Protocol:** Dynamixel Protocol 2.0, half-duplex TTL on one wire. New servos are ID 1 at
   57,600 baud; the robot runs at 1,000,000.
-- **Voltage:** a regulated 5 V supply, decided on 28 Dec 2026. ROBOTIS recommends 5.0 V and rates
-  the servo for 3.7–6.0 V. The converter is not chosen yet, so the wiring below still shows the
-  battery feeding the hub directly (6.6–8.4 V). Until it changes, software caps the motor drive at
-  about 6 V (Goal PWM). See [servo-setup.md](servo-setup.md).
+- **Voltage:** the battery itself, 6.6–8.4 V, with no regulator. Software caps the motor
+  drive at about 6 V (Goal PWM). See [servo-setup.md](servo-setup.md). A regulated 5 V supply was
+  considered on 28 Dec 2026 and dropped on 29 Dec.
 
 ### Topology
 
@@ -64,9 +63,7 @@ cable carries the whole leg. HAT servo port 2 is spare.
 From Pollen's schematic and parts list:
 
 - **Power in through a servo port**, 5–28 V. An AP63205 buck (2 A) feeds the Radxa's 5 V
-  through an LM5050 ideal diode, so no separate power lead is needed. That holds for battery
-  voltage: a 5 V servo supply is the bottom of the range, and a buck converter cannot make a full
-  5 V from 5 V. How the Radxa gets its power then is still open.
+  through an LM5050 ideal diode, so no separate power lead is needed.
 - **Servo ports:** 2 × JST EH 3-pin (TTL, both wired to the same battery and data lines) and
   2 × JST EH 4-pin (RS-485, unused here).
 - **Servo UART:** header pins 8 (TX) and 10 (RX). On the Radxa that is UART2, the debug

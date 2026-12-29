@@ -80,10 +80,17 @@ onboard/build/soccat-bus watch /dev/ttyS2 600
 ## What the driver does to the servos
 
 `Body::setup()` runs with torque off. It sets Return Delay 0, position mode and Shutdown 52 where they differ,
-then the P, I and D gains, then Goal PWM. Goal PWM follows the same 6 V rule as `soccat-servo pwm-cap`. If the
-supply voltage cannot be read, setup fails rather than leave the motors uncapped. On a 5 V supply the cap is the
-full 885 and changes nothing; it stays as protection against a wrong or failed supply. Torque is switched off when
-the program ends normally.
+then the P, I and D gains, then Goal PWM. Position mode is Operating Mode 3. The policies were trained on a model of it,
+so do not set the servos to mode 5 (current-based position): `setup()` changes them back. Goal PWM follows the same 6 V rule as `soccat-servo pwm-cap`. If the
+supply voltage cannot be read, setup fails rather than leave the motors uncapped. `soccat-control` runs it on every
+start, before it switches any motor on. Torque is switched off when the program ends normally.
+
+While the motors are on, `soccat-control` reads the voltage and rewrites the cap every second. So the motors get about
+6 V however full the battery is:
+
+| Battery | 8.4 V | 7.4 V | 6.6 V | 6 V and below |
+|---|---|---|---|---|
+| Goal PWM | 632 | 718 | 805 | 885, no cap |
 
 ## The control loop
 
@@ -116,12 +123,11 @@ The supply limits come from `bus_volts` under `servo` in `robot.yaml`:
 
 | `bus_volts` | Supply | Too low | Too high |
 |---|---|---|---|
+| left out (default) | the battery | under 6.4 V | over 9 V |
 | `5` | regulated 5 V | under 4.5 V | over 5.5 V |
-| left out | the battery | under 6.4 V | over 9 V |
 
-Set it to `5` for the regulated supply; without it, the robot refuses to start at 5 V. Behind a converter these
-limits show a converter that cannot keep up or has failed. They **do not show how full the battery is**: nothing
-here warns before it is empty.
+Leave it out: the robot runs from the battery. `5` is for a converter, such as on a bench. The robot then cannot see
+how full the battery is.
 
 **Current limit.** `max_current_a` under `servo` in `robot.yaml` limits the supply current of each motor at stall. With
 `bus_volts` set it is 0.6 A unless you give another value, and `0` switches it off. On the battery there is no limit

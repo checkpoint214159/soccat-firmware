@@ -32,9 +32,8 @@ Then stick a label with the ID on the servo, unplug it and do the next one.
 
 ## Settings and why
 
-The servos will get a regulated 5 V supply. These settings are right for it, and also keep the
-servos safe on the 2-cell pack (6.6–8.4 V, above the XL330's 6.0 V rating) until then. At 5 V the
-cap does nothing: `pwm-cap` writes the full 885.
+The servos run straight from the 2-cell pack (6.6–8.4 V), above the XL330's 6.0 V rating.
+These settings make that safe:
 
 | Register | Value | Set by | Why |
 |---|---|---|---|

@@ -141,6 +141,26 @@ def test_cap_follows_the_battery_while_on(robot):
     assert {bus.register(i, 100, 2) for i in IDS} == {648}
 
 
+def test_the_motors_are_protected_before_they_are_switched_on(robot):
+    bus, _, connect = robot
+    c = connect()
+    for i in IDS:
+        bus.mem[i][144] = 84                                # a full battery
+        bus.mem[i][63] = 53                                 # would switch the servo off above 7 V
+    bus.heard.clear()
+    c.on()
+    for i in IDS:
+        writes = [(struct.unpack_from("<H", p, 8)[0], int.from_bytes(p[10:-2], "little")) for p in bus.heard if p[4] == i and p[7] == 3]
+        switched_on = writes.index((64, 1))
+        assert writes.index((63, 52)) < writes.index((100, 632)) < switched_on
+        assert [v for a, v in writes if a == 100] == [632]
+    for tenths, pwm in ((74, 718), (66, 805)):              # it drains: always about 6 V at the motor
+        for i in IDS:
+            bus.mem[i][144] = tenths
+        c.drive(1.3)
+        assert {bus.register(i, 100, 2) for i in IDS} == {pwm}
+
+
 def test_a_regulated_supply(program, policies, tmp_path):
     bus = FakeBus()
     settings = CONFIG.replace("min_volts 6.4", "min_volts 4.5").replace("max_volts 9", "max_volts 5.5") + "max_current_a 0.6\n"
